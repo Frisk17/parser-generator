@@ -1,13 +1,11 @@
 module Main (main) where
 
-import qualified Codegen as C
 import Control.Monad.Error.Class (MonadError (throwError))
 import qualified Data.Map as M
 import Expr
-import qualified RExpr as R
+import PEG (PEG (..), gen)
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
-import qualified TExpr as T
 
 g :: Grammar ()
 g =
@@ -33,6 +31,12 @@ g =
           "[Char]"
           "$1"
     ]
+
+peg :: PEG ()
+peg = PEG {
+  grammar = g,
+  imports = []
+}
 
 data ArgError = UnknownOption String | NotFound String
 
@@ -110,8 +114,7 @@ main = do
   if shouldHelp args'
     then printHelp
     else do
-      g' <- reportError $ R.reduceGrammar <$> T.inferg g
-      contents <- reportError $ C.gen g'
+      contents <- reportError $ gen peg
       output <- reportError $ getArg "output" args'
       writeFile output (show $ contents)
       putStrLn $ "successfully written `" ++ output ++ "`"
