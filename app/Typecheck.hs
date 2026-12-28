@@ -74,6 +74,7 @@ infer (S.Grammar g) (S.Var x pos) =
     Nothing -> Left $ NotFound x pos
 infer _ (S.Empty pos) = Right $ Empty "()" pos
 infer _ (S.Char c pos) = Right $ Char "Char" c pos
+infer _ (S.String s pos) = Right $ String "String" s pos
 infer _ (S.AnyChar pos) = Right $ AnyChar "Char" pos
 infer g (S.Concat es pos) = do
   es'' <- sequence es'

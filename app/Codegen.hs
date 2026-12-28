@@ -322,6 +322,15 @@ genPChar =
     <> hardline
     <> ppDef "pChar" [] ("Parser" <+> "dChar")
 
+genPString :: Doc ann
+genPString =
+  ppDecl "pString" ("String" `ppArrow` "Parser" <+> "String")
+    <> hardline
+    <> ppDef
+      "pString"
+      ["s"]
+      (ppDo $ hardvsep [ppDoDef "_" ("mapM" <+> "pChar'" <+> "s"), "return" <+> "s"])
+
 genPChar' :: Doc ann
 genPChar' =
   ppDecl "pChar'" ("Char" `ppArrow` ("Parser" <+> "()"))
@@ -404,6 +413,16 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
     genExpr (R.AnyChar _ _) = do
       temp <- lift newLCName
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] ("pChar"))
+    genExpr (R.String _ s _) = do
+      temp <- lift newLCName
+      return $
+        ( temp,
+          S.singleton temp,
+          ppDef
+            (pretty temp)
+            []
+            ("pString" <+> dquotes (pretty s))
+        )
     genExpr (R.Char _ c _) = do
       temp <- lift newLCName
       let code =
@@ -639,6 +658,9 @@ genM g _ = do
       <> hardline
       <> hardline
       <> genPChar'
+      <> hardline
+      <> hardline
+      <> genPString
       <> hardline
       <> hardline
       <> pCode

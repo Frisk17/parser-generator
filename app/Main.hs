@@ -9,56 +9,59 @@ import Syntax
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
 
-arithGrammar :: Grammar ()
-arithGrammar =
-  Grammar $
-    M.fromList
-      [ (Str "Start", ("Int", Sem (Concat [ws, expr, Not (AnyChar p) p] p) "Int" "$1" p)),
-        (Str "Ws", ("()", Sem (Many (Choice [Char c p | c <- " \t\n\r"] p) p) "()" "()" p)),
-        (Str "Digit", ("Char", Choice [Char c p | c <- ['0' .. '9']] p)),
-        (Str "Number", ("Int", lexeme "Int" (Sem (Many1 (Var (Str "Digit") p) p) "Int" "read $0" p))),
-        ( Str "Factor",
-          ( "Int",
-            Choice
-              [ Var (Str "Number") p,
-                Sem (Concat [lexeme "Char" (Char '(' p), expr, lexeme "Char" (Char ')' p)] p) "Int" "$1" p
-              ]
-              p
-          )
-        ),
-        (Str "Term", ("Int", infixL factor "*/" "case op of '*' -> acc * n; '/' -> acc `div` n")),
-        (Str "Expr", ("Int", infixL (Var (Str "Term") p) "+-" "case op of '+' -> acc + n; '-' -> acc - n"))
-      ]
-  where
-    p = ()
-    ws = Var (Str "Ws") p
-    expr = Var (Str "Expr") p
-    factor = Var (Str "Factor") p
-    lexeme t e =
-      Sem (Concat [e, ws] p) t "$0" p
-    infixL e ops opBody =
-      Sem
-        ( Concat
-            [ e,
-              Many
-                ( Sem
-                    (Concat [lexeme "Char" (Choice [Char c p | c <- ops] p), e] p)
-                    "(Char, Int)"
-                    "($0, $1)"
-                    p
-                )
-                p
-            ]
-            p
-        )
-        "Int"
-        ("foldl (\\acc (op, n) -> " <> opBody <> ") $0 $1")
-        p
+-- arithGrammar :: Grammar ()
+-- arithGrammar =
+--   Grammar $
+--     M.fromList
+--       [ (Str "Start", ("Int", Sem (Concat [ws, expr, Not (AnyChar p) p] p) "Int" "$1" p)),
+--         (Str "Ws", ("()", Sem (Many (Choice [Char c p | c <- " \t\n\r"] p) p) "()" "()" p)),
+--         (Str "Digit", ("Char", Choice [Char c p | c <- ['0' .. '9']] p)),
+--         (Str "Number", ("Int", lexeme "Int" (Sem (Many1 (Var (Str "Digit") p) p) "Int" "read $0" p))),
+--         ( Str "Factor",
+--           ( "Int",
+--             Choice
+--               [ Var (Str "Number") p,
+--                 Sem (Concat [lexeme "Char" (Char '(' p), expr, lexeme "Char" (Char ')' p)] p) "Int" "$1" p
+--               ]
+--               p
+--           )
+--         ),
+--         (Str "Term", ("Int", infixL factor "*/" "case op of '*' -> acc * n; '/' -> acc `div` n")),
+--         (Str "Expr", ("Int", infixL (Var (Str "Term") p) "+-" "case op of '+' -> acc + n; '-' -> acc - n"))
+--       ]
+--   where
+--     p = ()
+--     ws = Var (Str "Ws") p
+--     expr = Var (Str "Expr") p
+--     factor = Var (Str "Factor") p
+--     lexeme t e =
+--       Sem (Concat [e, ws] p) t "$0" p
+--     infixL e ops opBody =
+--       Sem
+--         ( Concat
+--             [ e,
+--               Many
+--                 ( Sem
+--                     (Concat [lexeme "Char" (Choice [Char c p | c <- ops] p), e] p)
+--                     "(Char, Int)"
+--                     "($0, $1)"
+--                     p
+--                 )
+--                 p
+--             ]
+--             p
+--         )
+--         "Int"
+--         ("foldl (\\acc (op, n) -> " <> opBody <> ") $0 $1")
+--         p
+
+g :: Grammar ()
+g = Grammar $ M.fromList [(Str "A", ("String", String "hello" ()))]
 
 peg :: PEG ()
 peg =
   PEG
-    { grammar = arithGrammar,
+    { grammar = g,
       imports = []
     }
 
