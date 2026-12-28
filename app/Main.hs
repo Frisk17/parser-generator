@@ -1,42 +1,66 @@
 module Main (main) where
 
+import Codegen (gen)
 import Control.Monad.Error.Class (MonadError (throwError))
-import qualified Data.Map as M
-import Expr
-import PEG (PEG (..), gen)
+import Data.Map as M
+import Expr (Name (..))
+import PEG (PEG (..))
+import Syntax
 import System.Environment (getArgs, getProgName)
 import System.Exit (exitFailure)
 
-g :: Grammar ()
-g =
-  fromList
-    [ "Ident" `ty` "[Char]" <== sem (var "AlphaUC" <+> many (var "AlNum")) "[Char]" "$0 : $1",
-      "AlNum" `ty` "Char" <== var "Alpha" <|> var "Decimal",
-      "Alpha" `ty` "Char" <== var "AlphaLC" <|> var "AlphaUC",
-      "AlphaLC" `ty` "Char" <== choice (map ch "qwertyuiopasdfghjklzxcvbnm"),
-      "AlphaUC" `ty` "Char" <== choice (map ch "QWERTYUIOPASDFGHJKLZXCVBNM"),
-      "Decimal" `ty` "Char" <== choice (map ch "0123456789"),
-      "StrLit"
-        `ty` "[Char]"
-        <== sem
-          ( ch '"'
-              <+> many
-                ( sem (neg (ch '"') <+> neg (ch '\\') <+> anyCh) "Char" "$2"
-                    <|> sem (str "\\\\") "Char" "'\\\\'"
-                    <|> sem (str "\\\"") "Char" "'\"'"
-                    <|> sem (str "\\n") "Char" "'\\n'"
-                )
-              <+> ch '"'
+arithGrammar :: Grammar ()
+arithGrammar =
+  Grammar $
+    M.fromList
+      [ (Str "Start", ("Int", Sem (Concat [ws, expr, Not (AnyChar p) p] p) "Int" "$1" p)),
+        (Str "Ws", ("()", Sem (Many (Choice [Char c p | c <- " \t\n\r"] p) p) "()" "()" p)),
+        (Str "Digit", ("Char", Choice [Char c p | c <- ['0' .. '9']] p)),
+        (Str "Number", ("Int", lexeme "Int" (Sem (Many1 (Var (Str "Digit") p) p) "Int" "read $0" p))),
+        ( Str "Factor",
+          ( "Int",
+            Choice
+              [ Var (Str "Number") p,
+                Sem (Concat [lexeme "Char" (Char '(' p), expr, lexeme "Char" (Char ')' p)] p) "Int" "$1" p
+              ]
+              p
           )
-          "[Char]"
-          "$1"
-    ]
+        ),
+        (Str "Term", ("Int", infixL factor "*/" "case op of '*' -> acc * n; '/' -> acc `div` n")),
+        (Str "Expr", ("Int", infixL (Var (Str "Term") p) "+-" "case op of '+' -> acc + n; '-' -> acc - n"))
+      ]
+  where
+    p = ()
+    ws = Var (Str "Ws") p
+    expr = Var (Str "Expr") p
+    factor = Var (Str "Factor") p
+    lexeme t e =
+      Sem (Concat [e, ws] p) t "$0" p
+    infixL e ops opBody =
+      Sem
+        ( Concat
+            [ e,
+              Many
+                ( Sem
+                    (Concat [lexeme "Char" (Choice [Char c p | c <- ops] p), e] p)
+                    "(Char, Int)"
+                    "($0, $1)"
+                    p
+                )
+                p
+            ]
+            p
+        )
+        "Int"
+        ("foldl (\\acc (op, n) -> " <> opBody <> ") $0 $1")
+        p
 
 peg :: PEG ()
-peg = PEG {
-  grammar = g,
-  imports = []
-}
+peg =
+  PEG
+    { grammar = arithGrammar,
+      imports = []
+    }
 
 data ArgError = UnknownOption String | NotFound String
 

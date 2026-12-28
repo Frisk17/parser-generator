@@ -62,15 +62,18 @@ executable parser-generator
     main-is:          Main.hs
 
     -- Modules included in this executable, other than Main.
-    other-modules:    Expr, TExpr, RExpr, Codegen, Tuple, PEG
+    other-modules:    Expr, Tuple, PEG, Syntax, Typecheck, Reduce, Stage, Codegen
 
     -- LANGUAGE extensions used by modules in this package.
     -- other-extensions:
 
     -- Other library packages from which modules are imported.
-    build-depends:    base ^>=4.20.2.0, containers ^>=0.8.1, mtl ^>=2.3.2, text ^>= 2.1, prettyprinter ^>= 1.7, extra ^>= 1.8.0
+    build-depends:    base ^>=4.20.2.0, containers ^>=0.8.1, mtl ^>=2.3.2, text ^>= 2.1, prettyprinter ^>= 1.7, extra ^>= 1.8.0,
+                      template-haskell ^>= 2.22.0.0
 
-    default-extensions: OverloadedStrings, NoFieldSelectors, OverloadedRecordDot
+    default-extensions: OverloadedStrings, NoFieldSelectors, OverloadedRecordDot, TypeFamilies, DataKinds, PatternSynonyms,
+                        FlexibleInstances, StandaloneDeriving, ConstraintKinds, FlexibleContexts, UndecidableInstances,
+                        TemplateHaskell, TemplateHaskellQuotes
 
     -- Directories containing source files.
     hs-source-dirs:   app

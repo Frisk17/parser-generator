@@ -1,8 +1,9 @@
-module Codegen where
+module Codegen (Error, gen) where
 
 import Control.Monad.Except (ExceptT, MonadError (throwError), runExceptT)
 import Control.Monad.State.Lazy (State, get, put, runState)
 import Control.Monad.Trans (lift)
+import Data.Either.Extra (mapLeft)
 import Data.Foldable
 import qualified Data.Map as M
 import Data.Sequence ((><))
@@ -11,9 +12,11 @@ import qualified Data.Text as T
 import Data.Text.Read (decimal)
 import Data.Tuple.Extra (fst3, snd3, thd3)
 import Expr (Name (..), Value)
-import GHC.IO (unsafePerformIO)
+import PEG (PEG (..))
 import Prettyprinter
-import qualified RExpr as R
+import qualified Reduce as R
+import Syntax as S
+import Typecheck as TC
 
 hardvsep :: [Doc ann] -> Doc ann
 hardvsep [] = ""
@@ -371,11 +374,7 @@ subst pos env v = do
             Just name -> do
               r' <- subst pos env v''
               return $ (pretty $ name) <> r'
-            Nothing ->
-              seq
-                (unsafePerformIO (putStrLn (show env ++ ", " ++ show v)))
-                $ throwError
-                $ NotFound y pos
+            Nothing -> throwError $ NotFound y pos
         Left _ -> do
           r' <- subst pos env v'
           return $ (pretty [c]) <> r'
@@ -399,13 +398,13 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
     genExpr (R.Var _ n _) = do
       temp <- lift newLCName
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] ("Parser" <+> "d" <> (pretty n)))
-    genExpr (R.Empty _) = do
+    genExpr (R.Empty _ _) = do
       temp <- lift newLCName
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] ("return" <+> "()"))
-    genExpr (R.AnyChar _) = do
+    genExpr (R.AnyChar _ _) = do
       temp <- lift newLCName
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] ("pChar"))
-    genExpr (R.Char c _) = do
+    genExpr (R.Char _ c _) = do
       temp <- lift newLCName
       let code =
             "pChar'"
@@ -468,7 +467,7 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
       temp <- lift newLCName
       let code' = ppDef (pretty temp) [] ("parse''And" <+> (pretty name))
       return $ (temp, S.singleton temp, code <> hardline <> code')
-    genExpr (R.Not e _) = do
+    genExpr (R.Not _ e _) = do
       (name, _, code) <- genExpr e
       temp <- lift newLCName
       let code' = ppDef (pretty temp) [] ("parse''Not" <+> (pretty name))
@@ -495,6 +494,7 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
                     <+> expr
               )
         )
+    genExpr _ = undefined
 
 genRunParser :: Doc ann
 genRunParser =
@@ -593,8 +593,8 @@ genParseNot =
         <> hardline
         <> def
 
-genM :: R.Grammar p -> EnvM p (Doc ann)
-genM g = do
+genM :: R.Grammar p -> [T.Text] -> EnvM p (Doc ann)
+genM g _ = do
   g' <- lift $ nameLocal g
   pCode <- genP g'
   return $
@@ -653,7 +653,21 @@ genM g = do
       <> genParse g'
       <> hardline
 
+data Error p
+  = GenError (GenError p)
+  | TypeError (TC.TypeError p)
+  deriving (Show, Eq)
+
+liftTypeError :: Either (TC.TypeError p) b -> Either (Error p) b
+liftTypeError = mapLeft TypeError
+
+liftGenError :: Either (GenError p) b -> Either (Error p) b
+liftGenError = mapLeft GenError
+
 -- TODO: check what the biggest `Temp#` is to determine what state to start at
-gen :: R.Grammar p -> Either (GenError p) (Doc ann)
-gen g =
-  fst $ flip runState (GenState {count = 0}) $ runExceptT (genM g)
+gen :: PEG p -> Either (Error p) (Doc ann)
+gen peg = do
+  let g = R.reduceGrammar <$> (liftTypeError $ TC.inferg $ S.reduceG peg.grammar)
+  let imports = peg.imports
+  result <- (liftGenError . fst . flip runState GenState {count = 0}) <$> runExceptT <$> flip genM imports <$> g
+  result

@@ -1,27 +1,29 @@
-module TExpr where
+module Typecheck
+  ( pattern Sem,
+    TypeError,
+    Expr (And, AnyChar, Char, Choice, Concat, Empty, Many, Many1, Not, Optional, String, Var),
+    TExpr,
+    Grammar (..),
+    typeOf,
+    inferg,
+  )
+where
 
-import Data.Foldable
+import Data.Foldable (find)
 import qualified Data.Map as M
 import Data.Maybe (fromJust)
 import qualified Data.Text as T
-import Expr (Expr, Name, Type, Value)
-import qualified Expr as E
+import Expr (Expr (And, AnyChar, Char, Choice, Concat, Empty, Many, Many1, Not, Optional, String, Var), Name, Type, Value)
+import qualified Expr (Expr (..))
 import Prettyprinter
+import Stage (Stage (..))
+import Syntax (Syntax)
+import qualified Syntax as S
 
-data TExpr p
-  = Var Type Name p
-  | Empty p
-  | Char Char p
-  | AnyChar p
-  | Concat Type [(TExpr p)] p
-  | Choice Type [(TExpr p)] p
-  | Many Type (TExpr p) p
-  | Many1 Type (TExpr p) p
-  | Not (TExpr p) p
-  | And Type (TExpr p) p
-  | Optional (TExpr p) p
-  | Sem (TExpr p) Type Value p
-  deriving (Eq, Show)
+type TExpr p = Expr 'Typecheck p
+
+pattern Sem :: TExpr p -> Type -> Value -> p -> TExpr p
+pattern Sem e t v pos = Expr.Sem () e t v pos
 
 data TypeError p
   = NotFound Name p
@@ -35,48 +37,52 @@ mkIncompatible t ts pos = IncompatibleTypes t t' pos
 
 typeOf :: TExpr p -> Type
 typeOf (Var t _ _) = t
-typeOf (Empty _) = "()"
-typeOf (Char _ _) = "Char"
-typeOf (AnyChar _) = "Char"
+typeOf (Empty _ _) = "()"
+typeOf (Char _ _ _) = "Char"
+typeOf (AnyChar _ _) = "Char"
+typeOf (String _ _ _) = "String"
 typeOf (Concat t _ _) = t
 typeOf (Choice t _ _) = t
 typeOf (Many t _ _) = t
 typeOf (Many1 t _ _) = t
-typeOf (Not _ _) = "()"
+typeOf (Not _ _ _) = "()"
 typeOf (And t _ _) = t
-typeOf (Optional _ _) = "()"
+typeOf (Optional _ _ _) = "()"
 typeOf (Sem _ t _ _) = t
+typeOf _ = undefined
 
 position :: TExpr p -> p
 position (Var _ _ pos) = pos
-position (Empty pos) = pos
-position (AnyChar pos) = pos
-position (Char _ pos) = pos
+position (Empty _ pos) = pos
+position (AnyChar _ pos) = pos
+position (Char _ _ pos) = pos
+position (String _ _ pos) = pos
 position (Concat _ _ pos) = pos
 position (Choice _ _ pos) = pos
 position (Many _ _ pos) = pos
 position (Many1 _ _ pos) = pos
-position (Not _ pos) = pos
+position (Not _ _ pos) = pos
 position (And _ _ pos) = pos
-position (Optional _ pos) = pos
+position (Optional _ _ pos) = pos
 position (Sem _ _ _ pos) = pos
+position _ = undefined
 
-infer :: E.Grammar p -> Expr p -> Either (TypeError p) (TExpr p)
-infer (E.Grammar g) (E.Var x pos) =
+infer :: S.Grammar p -> Syntax p -> Either (TypeError p) (TExpr p)
+infer (S.Grammar g) (S.Var x pos) =
   case M.lookup x g of
     Just (t, _) -> Right $ Var t x pos
     Nothing -> Left $ NotFound x pos
-infer _ (E.Empty pos) = Right $ Empty pos
-infer _ (E.Char c pos) = Right $ Char c pos
-infer _ (E.AnyChar pos) = Right $ AnyChar pos
-infer g (E.Concat es pos) = do
+infer _ (S.Empty pos) = Right $ Empty "()" pos
+infer _ (S.Char c pos) = Right $ Char "Char" c pos
+infer _ (S.AnyChar pos) = Right $ AnyChar "Char" pos
+infer g (S.Concat es pos) = do
   es'' <- sequence es'
   t <- tupled <$> types
   pure $ Concat (T.pack $ show t) es'' pos
   where
     es' = map (infer g) es
     types = sequence $ map (pretty . typeOf <$>) es'
-infer g (E.Choice es pos) = do
+infer g (S.Choice es pos) = do
   es'' <- sequence es'
   ts <- types
   case ts of
@@ -90,29 +96,30 @@ infer g (E.Choice es pos) = do
   where
     es' = map (infer g) es
     types = sequence $ map (typeOf <$>) es'
-infer g (E.Many e pos) = do
+infer g (S.Many e pos) = do
   e' <- infer g e
   let t = "[" <> typeOf e' <> "]"
   Right $ Many t e' pos
-infer g (E.Many1 e pos) = do
+infer g (S.Many1 e pos) = do
   e' <- infer g e
   let t = "[" <> typeOf e' <> "]"
   Right $ Many1 t e' pos
-infer g (E.And e pos) = do
+infer g (S.And e pos) = do
   e' <- infer g e
   let t = typeOf e'
   Right $ And t e' pos
-infer g (E.Not e pos) = pure (flip Not $ pos) <*> infer g e
-infer g (E.Optional e pos) = pure (flip Optional $ pos) <*> infer g e
-infer g (E.Sem e t v pos) = do
+infer g (S.Not e pos) = pure (flip (Not "()") $ pos) <*> infer g e
+infer g (S.Optional e pos) = pure (flip (Optional "()") $ pos) <*> infer g e
+infer g (S.Sem e t v pos) = do
   e' <- infer g e
   Right $ Sem e' t v pos
+infer _ _ = undefined
 
-newtype Grammar p = Grammar (M.Map Name (TExpr p))
-  deriving (Eq, Show)
+data Grammar p = Grammar (M.Map Name (TExpr p))
+  deriving (Show)
 
-inferg :: E.Grammar p -> Either (TypeError p) (Grammar p)
-inferg g'@(E.Grammar g) =
+inferg :: S.Grammar p -> Either (TypeError p) (Grammar p)
+inferg g'@(S.Grammar g) =
   case conflict of
     Just c -> do
       (t, e) <- c
