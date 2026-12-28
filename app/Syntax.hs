@@ -81,10 +81,10 @@ data Grammar p = Grammar (M.Map Name (Type, Syntax p))
   deriving (Eq, Show)
 
 reduce :: Syntax p -> Syntax p
-reduce (Digit pos) = String "0123456789" pos
-reduce (AsciiLetter pos) = String "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ" pos
-reduce (AsciiLc pos) = String "abcdefghijklmnopqrstuvwxyz" pos
-reduce (AsciiUc pos) = String "ABCDEFGHIJKLMNOPQRSTUVWXYZ" pos
+reduce (Digit pos) = Choice [Char c pos | c <- "0123456789"] pos
+reduce (AsciiLetter pos) = Choice [Char c pos | c <- "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"] pos
+reduce (AsciiLc pos) = Choice [Char c pos | c <- "abcdefghijklmnopqrstuvwxyz"] pos
+reduce (AsciiUc pos) = Choice [Char c pos | c <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"] pos
 reduce (Concat es pos) = Concat (map reduce es) pos
 reduce (Choice es pos) = Choice (map reduce es) pos
 reduce (Many e pos) = Many (reduce e) pos
