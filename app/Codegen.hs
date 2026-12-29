@@ -612,12 +612,17 @@ genParseNot =
         <> hardline
         <> def
 
+genImports' :: [T.Text] -> Doc ann
+genImports' imports = hardvsep $ map (("import" <+>) . pretty) imports
+
 genM :: R.Grammar p -> [T.Text] -> EnvM p (Doc ann)
-genM g _ = do
+genM g imports = do
   g' <- lift $ nameLocal g
   pCode <- genP g'
   return $
     genImports
+      <> genImports' imports
+      <> hardline
       <> hardline
       <> genResult
       <> hardline
