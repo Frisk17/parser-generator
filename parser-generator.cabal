@@ -72,8 +72,7 @@ executable parser-generator
                       template-haskell ^>= 2.22.0.0
 
     default-extensions: OverloadedStrings, NoFieldSelectors, OverloadedRecordDot, TypeFamilies, DataKinds, PatternSynonyms,
-                        FlexibleInstances, StandaloneDeriving, ConstraintKinds, FlexibleContexts, UndecidableInstances,
-                        TemplateHaskell, TemplateHaskellQuotes
+                        FlexibleInstances, StandaloneDeriving, ConstraintKinds, FlexibleContexts, UndecidableInstances
 
     -- Directories containing source files.
     hs-source-dirs:   app
