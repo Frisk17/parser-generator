@@ -392,6 +392,20 @@ subst pos env v = do
       return $ (pretty $ [c]) <> r'
     Nothing -> return $ pretty $ v
 
+escapeChar :: Char -> Doc ann
+escapeChar '\0' = "\\0"
+escapeChar '\a' = "\\a"
+escapeChar '\b' = "\\b"
+escapeChar '\f' = "\\f"
+escapeChar '\n' = "\\n"
+escapeChar '\r' = "\\r"
+escapeChar '\t' = "\\t"
+escapeChar '\v' = "\\v"
+escapeChar '\\' = "\\\\"
+escapeChar '\'' = "\\'"
+escapeChar '\"' = "\\\""
+escapeChar c' = pretty [c']
+
 genP :: R.Grammar p -> EnvM p (Doc ann)
 genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
   where
@@ -414,6 +428,7 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
       temp <- lift newLCName
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] ("pChar"))
     genExpr (R.String _ s _) = do
+      let s' = foldl' (<>) "" [escapeChar c | c <- s]
       temp <- lift newLCName
       return $
         ( temp,
@@ -421,25 +436,18 @@ genP (R.Grammar g) = hardvsep <$> mapM genCode (M.assocs g)
           ppDef
             (pretty temp)
             []
-            ("pString" <+> dquotes (pretty s))
+            ("pString" <+> dquotes (pretty s'))
         )
     genExpr (R.Char _ c _) = do
       temp <- lift newLCName
+      let c' = escapeChar c
       let code =
             "pChar'"
-              <+> squotes (escapeChar c)
+              <+> squotes c'
               <> hardline
               <> "return"
-              <+> squotes (escapeChar c)
+              <+> squotes c'
       return $ (temp, S.singleton temp, ppDef (pretty temp) [] (ppDo code))
-      where
-        escapeChar :: Char -> Doc ann
-        escapeChar '\\' = "\\\\"
-        escapeChar '\n' = "\\n"
-        escapeChar '\t' = "\\t"
-        escapeChar '\r' = "\\r"
-        escapeChar '\'' = "\\'"
-        escapeChar c' = pretty [c']
     genExpr (R.Concat _ es _) = do
       triples <- mapM genExpr es
       let ts = map fst3 triples

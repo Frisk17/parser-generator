@@ -8,4 +8,4 @@ Goals:
 - [ ] Concrete Grammar for PEG files
 - [ ] Synatx Sugar for common operations
 - [ ] Error Messages
-- [ ] Imports
+- [x] Imports
